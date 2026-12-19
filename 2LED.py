@@ -4,6 +4,132 @@ import pyfirmata
 from pyfirmata import SERVO
 from time import sleep
 
+
+# ===== 啟動模式選擇 =====
+# 1 = 原程式（連接 Arduino 實體板執行）
+# 2 = 動畫模擬（在麵包板畫面上模擬執行結果，不需 Arduino）
+import tkinter as _tk
+from tkinter import messagebox as _mb
+
+def _choose_mode():
+    root = _tk.Tk(); root.withdraw()
+    ans = _mb.askquestion("2LED 啟動模式",
+        "選擇執行方式：\n\n是 = 1. 原程式（連接 Arduino）\n否 = 2. 動畫模擬（麵包板模擬）")
+    root.destroy()
+    return 1 if ans == "yes" else 2
+
+MODE = _choose_mode()
+
+if MODE == 2:
+    # ---------- 麵包板動畫模擬 ----------
+    import math
+    win = _tk.Tk()
+    win.title("2LED 麵包板動畫模擬")
+    win.configure(background="#f5f0e6")
+    cv = _tk.Canvas(win, width=720, height=460, bg="#fdf6d8", highlightthickness=0)
+    cv.pack(padx=10, pady=10)
+    # 麵包板孔洞
+    for r in range(14):
+        for col in range(34):
+            x, y = 30 + col * 20, 30 + r * 20
+            cv.create_oval(x-3, y-3, x+3, y+3, fill="#d8cfae", outline="")
+    cv.create_text(360, 18, text="麵包板模擬（不需連接 Arduino）", font=("Arial", 13, "bold"))
+    # 元件
+    led = cv.create_oval(70, 60, 120, 110, fill="#999999", outline="#555555", width=2)
+    cv.create_text(95, 125, text="LED (12)", font=("Arial", 10, "bold"))
+    buz = cv.create_oval(180, 60, 230, 110, fill="#444444", outline="#222222", width=2)
+    cv.create_text(205, 125, text="蜂鳴器 (3)", font=("Arial", 10, "bold"))
+    servo_arm = cv.create_line(340, 110, 340, 45, fill="#cc0000", width=6)
+    cv.create_oval(325, 95, 355, 125, fill="#333333")
+    cv.create_text(340, 140, text="伺服馬達 (13)", font=("Arial", 10, "bold"))
+    seg_text = cv.create_text(500, 90, text="8", font=("Courier", 64, "bold"), fill="#222222")
+    cv.create_text(500, 140, text="74HC595 七段顯示", font=("Arial", 10, "bold"))
+    step_leds = []
+    colors = ["#2255ff", "#ff8800", "#22aa44", "#eeeeee"]
+    labels = ["藍(8)", "橘(11)", "綠(9)", "白(10)"]
+    for i in range(4):
+        x = 600 + (i % 2) * 55; y = 60 + (i // 2) * 55
+        step_leds.append(cv.create_oval(x, y, x+38, y+38, fill="#999999", outline="#555555", width=2))
+        cv.create_text(x+19, y+48, text=labels[i], font=("Arial", 9))
+    cv.create_text(627, 185, text="步進馬達", font=("Arial", 10, "bold"))
+    status = cv.create_text(360, 330, text="點下方按鈕開始模擬", font=("Arial", 12, "bold"), fill="#333399")
+
+    def set_status(t): cv.itemconfig(status, text=t)
+    def led_on(on): cv.itemconfig(led, fill="#ff2222" if on else "#999999")
+    def buz_on(on): cv.itemconfig(buz, fill="#ffcc00" if on else "#444444")
+
+    def blink(times, interval, label):
+        set_status(label)
+        def step(n):
+            if n >= times * 2:
+                led_on(False); set_status("完成"); return
+            led_on(n % 2 == 0)
+            win.after(interval, step, n + 1)
+        step(0)
+
+    def beep_sim():
+        set_status("蜂鳴器嗶嗶")
+        def step(n):
+            if n >= 4:
+                buz_on(False); set_status("完成"); return
+            buz_on(n % 2 == 0)
+            win.after(500, step, n + 1)
+        step(0)
+
+    def servo_sim(max_angle, label):
+        set_status(label)
+        seq = list(range(0, max_angle + 1, 6)) + list(range(max_angle, -1, -6))
+        seq = seq * 3
+        def step(i):
+            if i >= len(seq):
+                set_status("完成"); beep_sim(); return
+            a = math.radians(seq[i] - 90)
+            cv.coords(servo_arm, 340, 110, 340 + 65 * math.cos(a), 110 + 65 * math.sin(a))
+            win.after(30, step, i + 1)
+        step(0)
+
+    def seven_sim():
+        set_status("74HC595 顯示 1-9,0")
+        digits = "1234567890" * 3
+        def step(i):
+            if i >= len(digits):
+                cv.itemconfig(seg_text, text="8", fill="#222222"); set_status("完成"); beep_sim(); return
+            cv.itemconfig(seg_text, text=digits[i], fill="#ff2222")
+            win.after(400, step, i + 1)
+        step(0)
+
+    def stepper_sim(reverse=False):
+        set_status("步進馬達" + ("反轉" if reverse else "正轉"))
+        order = [3, 2, 1, 0] if reverse else [0, 1, 2, 3]
+        seq = order * 20
+        def step(i):
+            for j, item in enumerate(step_leds):
+                cv.itemconfig(item, fill=colors[j] if j == seq[i % len(seq)] else "#999999")
+            if i >= len(seq):
+                for item in step_leds: cv.itemconfig(item, fill="#999999")
+                set_status("完成"); beep_sim(); return
+            win.after(60, step, i + 1)
+        step(0)
+
+    btns = [
+        ("LED亮短", lambda: blink(1, 1000, "LED 亮 4 秒（模擬加速）")),
+        ("LED亮長", lambda: blink(1, 2000, "LED 亮 10 秒（模擬加速）")),
+        ("慢閃10次", lambda: blink(10, 800, "LED 慢閃")),
+        ("快閃10次", lambda: blink(10, 400, "LED 快閃")),
+        ("伺服180度", lambda: servo_sim(180, "伺服馬達 180 度來回 3 次")),
+        ("伺服90度", lambda: servo_sim(90, "伺服馬達 90 度來回 3 次")),
+        ("蜂鳴器", beep_sim),
+        ("74HC595", seven_sim),
+        ("步進正轉", lambda: stepper_sim(False)),
+        ("步進反轉", lambda: stepper_sim(True)),
+    ]
+    frame = _tk.Frame(win, bg="#f5f0e6"); frame.pack(pady=6)
+    for i, (label, cmd) in enumerate(btns):
+        _tk.Button(frame, text=label, font=("Arial", 10, "bold"), bg="#89CFF0",
+                   command=cmd).grid(row=i // 5, column=i % 5, padx=4, pady=4)
+    win.mainloop()
+    raise SystemExit
+
 port = 'com4'
 board = Arduino(port)  # pyfirmata.
 sleep(5)
