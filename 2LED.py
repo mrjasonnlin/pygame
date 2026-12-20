@@ -52,6 +52,32 @@ if MODE == 2:
         step_leds.append(cv.create_oval(x, y, x+38, y+38, fill="#999999", outline="#555555", width=2))
         cv.create_text(x+19, y+48, text=labels[i], font=("Arial", 9))
     cv.create_text(627, 185, text="步進馬達", font=("Arial", 10, "bold"))
+
+    # ----- 接線：Arduino 板與各元件連線 -----
+    cv.create_rectangle(230, 360, 490, 440, fill="#00979d", outline="#006b70", width=2)
+    cv.create_text(360, 382, text="Arduino Uno", font=("Arial", 12, "bold"), fill="white")
+    cv.create_text(360, 405, text="D3  D5 D6 D7  D8 D9 D10 D11  D12  D13", font=("Arial", 9), fill="white")
+    cv.create_text(360, 425, text="5V        GND", font=("Arial", 9, "bold"), fill="white")
+    wires = [
+        # (起點x,y, 終點x,y, 顏色, 標籤)
+        (95, 110, 430, 405, "#ff2222", "D12"),
+        (205, 110, 255, 405, "#ff8800", "D3"),
+        (340, 125, 465, 405, "#9933ff", "D13"),
+        (500, 125, 310, 405, "#228822", "D5/D6/D7"),
+        (619, 98, 360, 405, "#2255ff", "D8"),
+        (674, 98, 395, 405, "#cc6600", "D11"),
+        (619, 153, 375, 405, "#22aa44", "D9"),
+        (674, 153, 410, 405, "#888888", "D10"),
+    ]
+    for x1, y1, x2, y2, color, label in wires:
+        mid_y = 300
+        cv.create_line(x1, y1, x1, mid_y, x2, mid_y, x2, y2, fill=color, width=2, smooth=True)
+        cv.create_text((x1 + x2) / 2, mid_y - 10, text=label, font=("Arial", 8, "bold"), fill=color)
+    # 電源線
+    cv.create_line(280, 425, 60, 425, 60, 300, fill="#ff0000", width=2)
+    cv.create_text(52, 360, text="5V", font=("Arial", 9, "bold"), fill="#ff0000")
+    cv.create_line(440, 425, 690, 425, 690, 300, fill="#000000", width=2)
+    cv.create_text(695, 360, text="GND", font=("Arial", 9, "bold"), fill="#000000")
     status = cv.create_text(360, 330, text="點下方按鈕開始模擬", font=("Arial", 12, "bold"), fill="#333399")
 
     def set_status(t): cv.itemconfig(status, text=t)
